@@ -98,7 +98,7 @@ Rules:
 }
 
 async function generateWithRetry(ai, params, maxRetries = 2) {
-  const fallbackModels = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-pro'];
+  const fallbackModels = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.1-pro-preview'];
   let lastErr;
 
   for (const model of fallbackModels) {
