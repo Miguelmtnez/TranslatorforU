@@ -10,6 +10,7 @@ export async function translateSegments({
   targetLang = 'es',
   domain = 'general',
   glossary = [],
+  engine = 'gemini',
   apiKey = process.env.GEMINI_API_KEY,
 }) {
   if (!segments || segments.length === 0) {
@@ -37,6 +38,10 @@ export async function translateSegments({
       result[origIdx] = `[${targetLang.toUpperCase()} DEMO] ${nonEmptyTexts[i]}`;
     });
     return result;
+  }
+
+  if (engine === 'deepl') {
+    return translateWithDeepL({ segments, nonEmptyIndices, nonEmptyTexts, sourceLang, targetLang, apiKey });
   }
 
   const ai = new GoogleGenAI({ apiKey });
@@ -97,8 +102,51 @@ Rules:
   return finalSegments;
 }
 
+async function translateWithDeepL({ segments, nonEmptyIndices, nonEmptyTexts, sourceLang, targetLang, apiKey }) {
+  const endpoint = apiKey.endsWith(':fx')
+    ? 'https://api-free.deepl.com/v2/translate'
+    : 'https://api.deepl.com/v2/translate';
+
+  const BATCH_SIZE = 40;
+  const translatedNonEmpty = [];
+
+  for (let i = 0; i < nonEmptyTexts.length; i += BATCH_SIZE) {
+    const batch = nonEmptyTexts.slice(i, i + BATCH_SIZE);
+    const body = {
+      text: batch,
+      target_lang: targetLang.toUpperCase(),
+    };
+    if (sourceLang !== 'auto') {
+      body.source_lang = sourceLang.toUpperCase();
+    }
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `DeepL-Auth-Key ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`DeepL API error (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    translatedNonEmpty.push(...data.translations.map((t) => t.text));
+  }
+
+  const finalSegments = [...segments];
+  nonEmptyIndices.forEach((origIdx, i) => {
+    finalSegments[origIdx] = translatedNonEmpty[i];
+  });
+  return finalSegments;
+}
+
 async function generateWithRetry(ai, params, maxRetries = 2) {
-  const fallbackModels = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.1-pro-preview'];
+  const fallbackModels = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
   let lastErr;
 
   for (const model of fallbackModels) {

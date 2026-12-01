@@ -1,6 +1,7 @@
 import path from 'node:path';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 
 /**
@@ -162,10 +163,50 @@ export async function parseDocument(buffer, originalName) {
     return {
       segments,
       async rebuild(translated) {
+        const pdfDoc = await PDFDocument.create();
+        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const fontSize = 11;
+        const lineHeight = 15;
+        const margin = 50;
+        let page = pdfDoc.addPage([595.28, 841.89]); // A4
+        let y = page.getHeight() - margin;
+        const maxWidth = page.getWidth() - margin * 2;
+
+        for (const rawLine of translated) {
+          const line = (rawLine || '').replace(/[^\x20-\xFF]/g, ' ');
+          const words = line.split(' ');
+          let current = '';
+
+          for (const word of words) {
+            const test = current ? `${current} ${word}` : word;
+            if (font.widthOfTextAtSize(test, fontSize) > maxWidth && current) {
+              if (y < margin + lineHeight) {
+                page = pdfDoc.addPage([595.28, 841.89]);
+                y = page.getHeight() - margin;
+              }
+              page.drawText(current, { x: margin, y, size: fontSize, font, color: rgb(0, 0, 0) });
+              y -= lineHeight;
+              current = word;
+            } else {
+              current = test;
+            }
+          }
+
+          if (y < margin + lineHeight) {
+            page = pdfDoc.addPage([595.28, 841.89]);
+            y = page.getHeight() - margin;
+          }
+          if (current) {
+            page.drawText(current, { x: margin, y, size: fontSize, font, color: rgb(0, 0, 0) });
+          }
+          y -= lineHeight;
+        }
+
+        const pdfBytes = await pdfDoc.save();
         return {
-          buffer: Buffer.from(translated.join('\n'), 'utf-8'),
-          ext: '.txt',
-          mime: 'text/plain; charset=utf-8',
+          buffer: Buffer.from(pdfBytes),
+          ext: '.pdf',
+          mime: 'application/pdf',
         };
       },
     };

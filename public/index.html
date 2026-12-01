@@ -169,8 +169,15 @@
           </select>
         </div>
         <div>
-          <label for="apiKey">Gemini API Key (opcional si está en .env)</label>
-          <input type="password" id="apiKey" placeholder="AIza..." />
+          <label for="engine">Motor de traducción</label>
+          <select id="engine">
+            <option value="gemini">Google Gemini</option>
+            <option value="deepl">DeepL API (Free / Pro)</option>
+          </select>
+        </div>
+        <div>
+          <label for="apiKey">API Key (Gemini o DeepL)</label>
+          <input type="password" id="apiKey" placeholder="AIza... o ...:fx" />
         </div>
       </div>
 
@@ -270,6 +277,7 @@
       form.append('sourceLang', document.getElementById('sourceLang').value);
       form.append('targetLang', document.getElementById('targetLang').value);
       form.append('domain', document.getElementById('domain').value);
+      form.append('engine', document.getElementById('engine').value);
       form.append('apiKey', document.getElementById('apiKey').value.trim());
       form.append('glossary', JSON.stringify(getGlossary()));
 

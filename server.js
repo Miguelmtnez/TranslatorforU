@@ -29,7 +29,7 @@ app.post('/api/translate', upload.single('file'), async (req, res) => {
       return res.status(400).json({ error: 'No se recibió ningún archivo.' });
     }
 
-    const { sourceLang = 'auto', targetLang = 'es', domain = 'general', glossary = '[]', apiKey } = req.body;
+    const { sourceLang = 'auto', targetLang = 'es', domain = 'general', engine = 'gemini', glossary = '[]', apiKey } = req.body;
     let parsedGlossary = [];
     try {
       parsedGlossary = JSON.parse(glossary);
@@ -38,13 +38,15 @@ app.post('/api/translate', upload.single('file'), async (req, res) => {
     }
 
     const parsedDoc = await parseDocument(req.file.buffer, req.file.originalname);
+    const defaultKey = engine === 'deepl' ? process.env.DEEPL_API_KEY : process.env.GEMINI_API_KEY;
     const translated = await translateSegments({
       segments: parsedDoc.segments,
       sourceLang,
       targetLang,
       domain,
       glossary: parsedGlossary,
-      apiKey: apiKey || process.env.GEMINI_API_KEY,
+      engine,
+      apiKey: apiKey || defaultKey,
     });
 
     const sessionId = crypto.randomUUID();
