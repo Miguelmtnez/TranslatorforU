@@ -97,17 +97,27 @@ Rules:
   return finalSegments;
 }
 
-async function generateWithRetry(ai, params, maxRetries = 3) {
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await ai.models.generateContent(params);
-    } catch (err) {
-      const status = err?.status || err?.code;
-      const isTransient = status === 503 || status === 429 || String(err?.message).includes('503');
-      if (!isTransient || attempt === maxRetries) {
-        throw err;
+async function generateWithRetry(ai, params, maxRetries = 2) {
+  const fallbackModels = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-pro'];
+  let lastErr;
+
+  for (const model of fallbackModels) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await ai.models.generateContent({ ...params, model });
+      } catch (err) {
+        lastErr = err;
+        const status = err?.status || err?.code;
+        const msg = String(err?.message || '');
+        const isTransient = status === 503 || status === 429 || msg.includes('503') || msg.includes('429');
+        const isNotFound = status === 404 || msg.includes('404');
+        if (isNotFound) break; // try next model immediately
+        if (!isTransient) throw err;
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        }
       }
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
     }
   }
+  throw lastErr;
 }
