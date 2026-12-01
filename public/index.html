@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TranslatorforU — Traductor de Documentos</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 2rem; }
+    header h1 { font-size: 2rem; font-weight: 700; }
+    header p { color: var(--muted); margin-top: 0.4rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
+    select, input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 1rem;
+    }
+    .dropzone.dragover { border-color: var(--primary); background: rgba(59, 130, 246, 0.08); }
+    .dropzone p { color: var(--muted); font-size: 0.95rem; }
+    .dropzone .filename { color: var(--success); font-weight: 600; margin-top: 0.5rem; }
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.7rem 1.25rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.success { background: var(--success); }
+    .glossary-row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+    .glossary-row input { flex: 1; }
+    .banner {
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .banner.warn { background: rgba(245, 158, 11, 0.15); border: 1px solid var(--warning); color: #fde68a; }
+    .banner.error { background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fecaca; }
+    .review-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    .review-table th, .review-table td {
+      border: 1px solid var(--border);
+      padding: 0.6rem;
+      text-align: left;
+      vertical-align: top;
+      font-size: 0.9rem;
+    }
+    .review-table th { background: var(--bg); color: var(--muted); }
+    .review-table textarea {
+      width: 100%;
+      min-height: 48px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem;
+      font-family: inherit;
+      font-size: 0.9rem;
+      resize: vertical;
+    }
+    .actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>TranslatorforU</h1>
+      <p>Traductor de documentos de alta fiabilidad con glosario, preservación de formato y revisión lado a lado</p>
+    </header>
+
+    <div id="demoBanner" class="banner warn">
+      Modo Demo activo (sin clave API de Gemini). Configura <code>GEMINI_API_KEY</code> en <code>.env</code> o ingrésala abajo para traducciones reales.
+    </div>
+    <div id="errorBanner" class="banner error"></div>
+
+    <div class="card">
+      <div class="dropzone" id="dropzone">
+        <p>Arrastra tu documento aquí o haz clic para seleccionarlo</p>
+        <p style="font-size: 0.8rem; margin-top: 0.25rem;">Formatos: DOCX, XLSX, PDF, TXT, MD, CSV, JSON, HTML, SRT (sin DRM)</p>
+        <div class="filename" id="fileName"></div>
+        <input type="file" id="fileInput" hidden accept=".docx,.xlsx,.pdf,.txt,.md,.csv,.json,.html,.htm,.srt" />
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="sourceLang">Idioma origen</label>
+          <select id="sourceLang">
+            <option value="auto">Detectar automáticamente</option>
+            <option value="en">Inglés</option>
+            <option value="es">Español</option>
+            <option value="fr">Francés</option>
+            <option value="de">Alemán</option>
+            <option value="pt">Portugués</option>
+            <option value="it">Italiano</option>
+          </select>
+        </div>
+        <div>
+          <label for="targetLang">Idioma destino</label>
+          <select id="targetLang">
+            <option value="es">Español</option>
+            <option value="en">Inglés</option>
+            <option value="fr">Francés</option>
+            <option value="de">Alemán</option>
+            <option value="pt">Portugués</option>
+            <option value="it">Italiano</option>
+          </select>
+        </div>
+        <div>
+          <label for="domain">Dominio / Tono</label>
+          <select id="domain">
+            <option value="general">General</option>
+            <option value="technical">Técnico / Software</option>
+            <option value="legal">Legal / Contratos</option>
+            <option value="medical">Médico / Científico</option>
+            <option value="marketing">Marketing / Comercial</option>
+          </select>
+        </div>
+        <div>
+          <label for="apiKey">Gemini API Key (opcional si está en .env)</label>
+          <input type="password" id="apiKey" placeholder="AIza..." />
+        </div>
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <label>Glosario personalizado (terminología obligatoria)</label>
+        <div id="glossaryList"></div>
+        <button type="button" class="secondary" id="addGlossaryBtn" style="margin-top: 0.4rem; padding: 0.4rem 0.8rem; font-size: 0.85rem;">+ Añadir término</button>
+      </div>
+
+      <button id="translateBtn" disabled>Traducir documento</button>
+    </div>
+
+    <div class="card" id="reviewCard" style="display: none;">
+      <div class="actions">
+        <h2>Revisión lado a lado</h2>
+        <button id="downloadBtn" class="success">Descargar documento traducido</button>
+      </div>
+      <table class="review-table">
+        <thead>
+          <tr>
+            <th style="width: 45%;">Original</th>
+            <th style="width: 55%;">Traducción (editable)</th>
+          </tr>
+        </thead>
+        <tbody id="reviewBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileNameEl = document.getElementById('fileName');
+    const translateBtn = document.getElementById('translateBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const reviewCard = document.getElementById('reviewCard');
+    const reviewBody = document.getElementById('reviewBody');
+    const glossaryList = document.getElementById('glossaryList');
+    const addGlossaryBtn = document.getElementById('addGlossaryBtn');
+    const demoBanner = document.getElementById('demoBanner');
+    const errorBanner = document.getElementById('errorBanner');
+
+    let selectedFile = null;
+    let currentSessionId = null;
+    let currentSegments = [];
+    let currentTranslated = [];
+
+    fetch('/api/health').then(r => r.json()).then(d => {
+      if (!d.hasApiKey) demoBanner.style.display = 'block';
+    }).catch(() => {});
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) setFile(fileInput.files[0]);
+    });
+
+    function setFile(file) {
+      selectedFile = file;
+      fileNameEl.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      translateBtn.disabled = false;
+      errorBanner.style.display = 'none';
+    }
+
+    addGlossaryBtn.addEventListener('click', () => {
+      const row = document.createElement('div');
+      row.className = 'glossary-row';
+      row.innerHTML = `<input type="text" placeholder="Término origen" class="g-src" /><input type="text" placeholder="Traducción exacta" class="g-dst" />`;
+      glossaryList.appendChild(row);
+    });
+
+    function getGlossary() {
+      const rows = glossaryList.querySelectorAll('.glossary-row');
+      const items = [];
+      rows.forEach(r => {
+        const s = r.querySelector('.g-src').value.trim();
+        const t = r.querySelector('.g-dst').value.trim();
+        if (s && t) items.push({ source: s, target: t });
+      });
+      return items;
+    }
+
+    translateBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      errorBanner.style.display = 'none';
+      translateBtn.disabled = true;
+      translateBtn.textContent = 'Traduciendo...';
+
+      const form = new FormData();
+      form.append('file', selectedFile);
+      form.append('sourceLang', document.getElementById('sourceLang').value);
+      form.append('targetLang', document.getElementById('targetLang').value);
+      form.append('domain', document.getElementById('domain').value);
+      form.append('apiKey', document.getElementById('apiKey').value.trim());
+      form.append('glossary', JSON.stringify(getGlossary()));
+
+      try {
+        const res = await fetch('/api/translate', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error en la traducción');
+
+        currentSessionId = data.sessionId;
+        currentSegments = data.segments;
+        currentTranslated = data.translated;
+        demoBanner.style.display = data.demoMode ? 'block' : 'none';
+
+        renderReview();
+        reviewCard.style.display = 'block';
+      } catch (err) {
+        errorBanner.textContent = err.message;
+        errorBanner.style.display = 'block';
+      } finally {
+        translateBtn.disabled = false;
+        translateBtn.textContent = 'Traducir documento';
+      }
+    });
+
+    function renderReview() {
+      reviewBody.innerHTML = '';
+      currentSegments.forEach((seg, idx) => {
+        if (!seg || !seg.trim()) return;
+        const tr = document.createElement('tr');
+        const tdOrig = document.createElement('td');
+        tdOrig.textContent = seg;
+        const tdTrans = document.createElement('td');
+        const ta = document.createElement('textarea');
+        ta.value = currentTranslated[idx] ?? '';
+        ta.addEventListener('input', (e) => { currentTranslated[idx] = e.target.value; });
+        tdTrans.appendChild(ta);
+        tr.appendChild(tdOrig);
+        tr.appendChild(tdTrans);
+        reviewBody.appendChild(tr);
+      });
+    }
+
+    downloadBtn.addEventListener('click', async () => {
+      if (!currentSessionId) return;
+      downloadBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/download/${currentSessionId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ translated: currentTranslated }),
+        });
+        if (!res.ok) throw new Error('Error al descargar');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const disp = res.headers.get('Content-Disposition') || '';
+        const match = disp.match(/filename="([^"]+)"/);
+        a.href = url;
+        a.download = match ? decodeURIComponent(match[1]) : 'translated_document';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        errorBanner.textContent = err.message;
+        errorBanner.style.display = 'block';
+      } finally {
+        downloadBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
