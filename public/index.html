@@ -275,7 +275,13 @@
 
       try {
         const res = await fetch('/api/translate', { method: 'POST', body: form });
-        const data = await res.json();
+        const raw = await res.text();
+        let data;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          throw new Error(`El servidor respondió con un error (${res.status}). Si el documento es muy grande o Render estaba despertando, inténtalo de nuevo.`);
+        }
         if (!res.ok) throw new Error(data.error || 'Error en la traducción');
 
         currentSessionId = data.sessionId;
