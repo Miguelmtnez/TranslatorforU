@@ -34,8 +34,14 @@ app.post('/api/translate', upload.single('file'), async (req, res) => {
     const activeKey = apiKey || defaultKey;
     const ext = path.extname(req.file.originalname).toLowerCase();
 
-    // Use DeepL Document Translation API for layout-preserving PDF/DOCX/PPTX/XLSX
-    if (engine === 'deepl' && activeKey && ['.pdf', '.docx', '.pptx', '.xlsx'].includes(ext)) {
+    // Use DeepL Document Translation API for layout-preserving PDF/DOCX/PPTX/XLSX (DeepL limit: 10 MB)
+    const DEEPL_DOC_MAX_BYTES = 10 * 1024 * 1024;
+    if (
+      engine === 'deepl' &&
+      activeKey &&
+      req.file.size <= DEEPL_DOC_MAX_BYTES &&
+      ['.pdf', '.docx', '.pptx', '.xlsx'].includes(ext)
+    ) {
       const resultBuffer = await translateDocumentWithDeepL({
         buffer: req.file.buffer,
         filename: req.file.originalname,
