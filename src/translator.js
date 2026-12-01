@@ -63,7 +63,7 @@ Rules:
   for (let i = 0; i < nonEmptyTexts.length; i += BATCH_SIZE) {
     const batch = nonEmptyTexts.slice(i, i + BATCH_SIZE);
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       contents: JSON.stringify(batch),
       config: {
         systemInstruction,
