@@ -62,7 +62,7 @@ Rules:
 
   for (let i = 0; i < nonEmptyTexts.length; i += BATCH_SIZE) {
     const batch = nonEmptyTexts.slice(i, i + BATCH_SIZE);
-    const response = await ai.models.generateContent({
+    const response = await generateWithRetry(ai, {
       model: 'gemini-3.8-flash',
       contents: JSON.stringify(batch),
       config: {
@@ -95,4 +95,19 @@ Rules:
   });
 
   return finalSegments;
+}
+
+async function generateWithRetry(ai, params, maxRetries = 3) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (err) {
+      const status = err?.status || err?.code;
+      const isTransient = status === 503 || status === 429 || String(err?.message).includes('503');
+      if (!isTransient || attempt === maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  }
 }
