@@ -30,6 +30,40 @@ app.post('/api/translate', upload.single('file'), async (req, res) => {
     }
 
     const { sourceLang = 'auto', targetLang = 'es', domain = 'general', engine = 'gemini', glossary = '[]', apiKey } = req.body;
+    const defaultKey = engine === 'deepl' ? process.env.DEEPL_API_KEY : process.env.GEMINI_API_KEY;
+    const activeKey = apiKey || defaultKey;
+    const ext = path.extname(req.file.originalname).toLowerCase();
+
+    // Use DeepL Document Translation API for layout-preserving PDF/DOCX/PPTX/XLSX
+    if (engine === 'deepl' && activeKey && ['.pdf', '.docx', '.pptx', '.xlsx'].includes(ext)) {
+      const resultBuffer = await translateDocumentWithDeepL({
+        buffer: req.file.buffer,
+        filename: req.file.originalname,
+        sourceLang,
+        targetLang,
+        apiKey: activeKey,
+      });
+      const sessionId = crypto.randomUUID();
+      sessions.set(sessionId, {
+        originalName: req.file.originalname,
+        rebuild: async () => ({
+          buffer: resultBuffer,
+          ext,
+          mime: req.file.mimetype || 'application/octet-stream',
+        }),
+      });
+      setTimeout(() => sessions.delete(sessionId), 30 * 60 * 1000).unref();
+
+      return res.json({
+        sessionId,
+        originalName: req.file.originalname,
+        directDownload: true,
+        segments: [],
+        translated: [],
+        demoMode: false,
+      });
+    }
+
     let parsedGlossary = [];
     try {
       parsedGlossary = JSON.parse(glossary);
@@ -38,7 +72,6 @@ app.post('/api/translate', upload.single('file'), async (req, res) => {
     }
 
     const parsedDoc = await parseDocument(req.file.buffer, req.file.originalname);
-    const defaultKey = engine === 'deepl' ? process.env.DEEPL_API_KEY : process.env.GEMINI_API_KEY;
     const translated = await translateSegments({
       segments: parsedDoc.segments,
       sourceLang,
@@ -46,7 +79,7 @@ app.post('/api/translate', upload.single('file'), async (req, res) => {
       domain,
       glossary: parsedGlossary,
       engine,
-      apiKey: apiKey || defaultKey,
+      apiKey: activeKey,
     });
 
     const sessionId = crypto.randomUUID();
@@ -102,3 +135,58 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 }
 
 export default app;
+
+async function translateDocumentWithDeepL({ buffer, filename, sourceLang, targetLang, apiKey }) {
+  const baseUrl = apiKey.endsWith(':fx') ? 'https://api-free.deepl.com/v2' : 'https://api.deepl.com/v2';
+
+  const form = new FormData();
+  form.append('file', new Blob([buffer]), filename);
+  form.append('target_lang', targetLang.toUpperCase());
+  if (sourceLang !== 'auto') {
+    form.append('source_lang', sourceLang.toUpperCase());
+  }
+
+  const uploadRes = await fetch(`${baseUrl}/document`, {
+    method: 'POST',
+    headers: { Authorization: `DeepL-Auth-Key ${apiKey}` },
+    body: form,
+  });
+  if (!uploadRes.ok) {
+    throw new Error(`DeepL Document upload error (${uploadRes.status}): ${await uploadRes.text()}`);
+  }
+  const { document_id, document_key } = await uploadRes.json();
+
+  // Poll until translation is done
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const statusRes = await fetch(`${baseUrl}/document/${document_id}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `DeepL-Auth-Key ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ document_key }),
+    });
+    if (!statusRes.ok) {
+      throw new Error(`DeepL status error (${statusRes.status}): ${await statusRes.text()}`);
+    }
+    const statusData = await statusRes.json();
+    if (statusData.status === 'done') break;
+    if (statusData.status === 'error') {
+      throw new Error(statusData.error_message || 'DeepL failed to translate document.');
+    }
+  }
+
+  const resultRes = await fetch(`${baseUrl}/document/${document_id}/result`, {
+    method: 'POST',
+    headers: {
+      Authorization: `DeepL-Auth-Key ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ document_key }),
+  });
+  if (!resultRes.ok) {
+    throw new Error(`DeepL download error (${resultRes.status}): ${await resultRes.text()}`);
+  }
+  return Buffer.from(await resultRes.arrayBuffer());
+}

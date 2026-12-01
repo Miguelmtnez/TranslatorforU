@@ -297,8 +297,13 @@
         currentTranslated = data.translated;
         demoBanner.style.display = data.demoMode ? 'block' : 'none';
 
-        renderReview();
-        reviewCard.style.display = 'block';
+        if (data.directDownload) {
+          reviewBody.innerHTML = '<tr><td colspan="2">Documento traducido conservando el diseño original. Pulsa <strong>Descargar documento traducido</strong>.</td></tr>';
+          reviewCard.style.display = 'block';
+        } else {
+          renderReview();
+          reviewCard.style.display = 'block';
+        }
       } catch (err) {
         errorBanner.textContent = err.message;
         errorBanner.style.display = 'block';
